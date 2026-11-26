@@ -397,7 +397,7 @@ function main() {
   audits.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Align the dashboard with the daily report window: 31 Aug - 6 Nov 2026.
   const REPORT_FROM = '2026-08-31';
-  const REPORT_TO = '2026-11-22';
+  const REPORT_TO = '2026-11-25';
   const beforeWindow = audits.length;
   const windowFiltered = audits.filter((a) => a.date >= REPORT_FROM && a.date <= REPORT_TO);
   audits.length = 0;
@@ -454,7 +454,6 @@ function main() {
     const storeId = parentAudit ? parentAudit.storeId : (get(r, ct.idx, 'storeId') || null);
     const city = (storeMeta.get(storeId) || {}).city || get(r, ct.idx, 'storeLocation') || 'Unknown';
     const status = get(r, ct.idx, 'status') || 'Open';
-    const createdAt = get(r, ct.idx, 'createdAt');
     const capaQuestionNo = get(r, ct.idx, 'questionNo');
     const category = capaCategoryByAuditQ.get(capaAuditId + '|' + capaQuestionNo) || null;
     const dueAt = get(r, ct.idx, 'dueAt');
@@ -482,16 +481,12 @@ function main() {
       category,
       checkpoint: get(r, ct.idx, 'checkpoint'),
       remark: get(r, ct.idx, 'remark'),
-      response: get(r, ct.idx, 'response'),
-      auditorName: get(r, ct.idx, 'auditorName'),
       assignedPodEmail: get(r, ct.idx, 'assignedPodEmail'),
       status, slaState, overdueDays,
       auditDate: parentAudit ? parentAudit.date : dateOnly(get(r, ct.idx, 'auditDate')),
-      createdAt, dueAt, closedAt,
+      dueAt, closedAt,
       closedBy: get(r, ct.idx, 'closedBy'),
       closureRemark: get(r, ct.idx, 'closureRemark'),
-      photoUrls: get(r, ct.idx, 'photoUrls'),
-      closurePhotoUrls: get(r, ct.idx, 'closurePhotoUrls'),
     });
   }
   const capaStatusCounts = { Open: 0, 'In Progress': 0, Closed: 0 };
@@ -508,7 +503,8 @@ function main() {
     return paramStats.get(key);
   }
   const brandParamStats = new Map(); // "Brand|paramKey" -> same shape as paramStats
-  const categoryDrilldown = new Map(); // "Brand|paramKey" -> [] noncompliant/partial records
+  // categoryDrilldown ("Brand|paramKey" -> records) is derived from `drilldown` rows'
+  // `brand` field at output time — storing a second copy doubled file size for nothing.
   function ensureBrandParam(key) {
     if (!brandParamStats.has(key)) brandParamStats.set(key, { compliant: 0, nonCompliant: 0, partial: 0, na: 0, byCity: new Map(), byPod: new Map() });
     return brandParamStats.get(key);
@@ -556,6 +552,7 @@ function main() {
         remark: get(r, ar.idx, 'remark'),
         photoUrls: get(r, ar.idx, 'photoUrls'),
         temperatureDegree: get(r, ar.idx, 'temperatureDegree'),
+        brand: normalizeCategory(get(r, ar.idx, 'brand'), get(r, ar.idx, 'category')) || '',
       });
     }
 
@@ -578,20 +575,7 @@ function main() {
       const bpp = bstat.byPod.get(bPodKey); bpp.total++;
       if (response === 'Non Compliance') bpp.nc++;
       if (response === 'Partially Complied') bpp.partial++;
-
-      if (response === 'Non Compliance' || response === 'Partially Complied') {
-        if (!categoryDrilldown.has(bKey)) categoryDrilldown.set(bKey, []);
-        categoryDrilldown.get(bKey).push({
-          city, storeId, storeName,
-          auditDate: dateOnly(get(r, ar.idx, 'auditDate')),
-          zone: get(r, ar.idx, 'zone'),
-          checkpoint: get(r, ar.idx, 'checkpoint'),
-          response,
-          remark: get(r, ar.idx, 'remark'),
-          photoUrls: get(r, ar.idx, 'photoUrls'),
-          temperatureDegree: get(r, ar.idx, 'temperatureDegree'),
-        });
-      }
+      // drilldown rows already carry `brand` — categoryDrilldown is derived at output time
     }
   }
   console.log(`  ${ar.rows.length - arSkippedDupe} response rows across ${paramStats.size} mapped parameters (${arSkippedDupe} skipped, tied to a superseded resubmission), ${responseTriples.length} triples emitted`);
@@ -728,8 +712,9 @@ function main() {
   for (const name of CATEGORY_NAMES) categoryCompliance[name].sort((a, b) => HEADLINE_ORDER.indexOf(a.key) - HEADLINE_ORDER.indexOf(b.key));
   console.log(`  Brand breakdown: ${CATEGORY_NAMES.map((n) => n + '=' + categoryCompliance[n].length + ' params').join(', ')}`);
 
-  const categoryDrilldownOut = {};
-  for (const [key, list] of categoryDrilldown) categoryDrilldownOut[key] = list;
+  // categoryDrilldown no longer emitted — drilldown rows carry `brand`; the single
+  // frontend consumer (categorywise-compliance store expansion) filters drilldown by
+  // brand+paramKey+storeId instead. Saves ~17MB of duplicated records.
 
   // ---------- Audit SKU wise: per-SKU expiry / FEFO / puffing / location findings ----------
   console.log('Loading Audit SKU wise checks...');
@@ -841,7 +826,6 @@ function main() {
     cadence: { daily, weekly, monthly, today, thisWeek, thisMonth },
     categoryStats: { parameters, responses: responseTriples },
     categoryCompliance,
-    categoryDrilldown: categoryDrilldownOut,
     cityRollup,
     podRollup,
     drilldown: drilldownOut,
@@ -861,6 +845,20 @@ function main() {
       nonExpiryFlagged: eci.rows.length - eciExpired,
     },
   };
+
+  // Photo URLs are all "https://drive.google.com/thumbnail?id=<ID>&sz=w2000" —
+  // store just the comma-separated IDs and let the frontend rebuild the URL.
+  const DRIVE_PRE = 'https://drive.google.com/thumbnail?id=';
+  const DRIVE_SUF = '&sz=w2000';
+  const shrinkUrls = (v) => {
+    if (!v) return v;
+    return v.split(',').filter(Boolean).map((u) => {
+      if (u.startsWith(DRIVE_PRE) && u.endsWith(DRIVE_SUF)) return u.slice(DRIVE_PRE.length, u.length - DRIVE_SUF.length);
+      return u;
+    }).join(',');
+  };
+  for (const [param, list] of drilldown) for (const r of list) r.photoUrls = shrinkUrls(r.photoUrls);
+  for (const f of skuExpiredList) if (f.photoUrl) f.photoUrl = shrinkUrls(f.photoUrl);
 
   fs.writeFileSync(OUT_JS, 'window.DASHBOARD_DATA = ' + JSON.stringify(output) + ';\n');
   const sizeMB = (fs.statSync(OUT_JS).size / 1024 / 1024).toFixed(2);

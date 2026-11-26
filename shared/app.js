@@ -467,10 +467,19 @@
     });
   }
 
+  // Photo URLs are stored as bare Drive file IDs (build-data.js strips the
+  // boilerplate to save file size); rebuild the full thumbnail URL here.
+  var DRIVE_URL_PRE = 'https://drive.google.com/thumbnail?id=';
+  var DRIVE_URL_SUF = '&sz=w2000';
+  function drivePhotoUrl(u){
+    u = (u||'').trim();
+    return u.indexOf('http') === 0 ? u : DRIVE_URL_PRE + u + DRIVE_URL_SUF;
+  }
+
   function photoLinksHtml(photoUrls){
     if (!photoUrls) return '<span style="color:var(--text-faint);font-size:11.5px">No photo attached</span>';
     return photoUrls.split(',').filter(Boolean).map(function(u,i){
-      return '<a class="photo-link" href="'+esc(u.trim())+'" target="_blank" rel="noopener">'+icon('image',{size:11})+'Photo '+(i+1)+'</a>';
+      return '<a class="photo-link" href="'+esc(drivePhotoUrl(u))+'" target="_blank" rel="noopener">'+icon('image',{size:11})+'Photo '+(i+1)+'</a>';
     }).join('');
   }
 
@@ -621,7 +630,8 @@
           var paramKey = row.getAttribute('data-param');
           var storeName = row.querySelector('.ce-store').textContent;
           var meta = metaFor(paramKey);
-          var findings = (D.categoryDrilldown[cat+'|'+paramKey] || []).filter(function(x){ return x.storeId === storeId; });
+          var findings = [];
+          (D.drilldown[paramKey] || []).forEach(function(x){ if (x.brand === cat && x.storeId === storeId) findings.push(x); });
           var body = findings.length ? findingsListHtml(findings)
             : '<div class="empty-state">No Non-Compliant or Partially Compliant findings recorded for <b>'+esc(meta.short)+'</b> ('+esc(cat)+') at this store — fully compliant across all audits in the current filters.</div>';
           openModal(meta.icon || 'note', storeName+' — '+meta.short, body);
@@ -942,7 +952,7 @@
           { key:'skuName', label:'SKU', wide:true },
           { key:'zone', label:'Zone' },
           { key:'remark', label:'Remark', wide:true },
-          { key:'photoUrl', label:'Evidence', render:function(r){ return r.photoUrl ? '<a class="photo-link" href="'+esc(r.photoUrl)+'" target="_blank">'+icon('image',{size:11})+'View</a>' : '—'; } },
+          { key:'photoUrl', label:'Evidence', render:function(r){ return r.photoUrl ? '<a class="photo-link" href="'+esc(drivePhotoUrl(r.photoUrl))+'" target="_blank">'+icon('image',{size:11})+'View</a>' : '—'; } },
         ],
         rows: f.skuExpired, pageSize: 10, searchable:true, csvName:'expired-sku-findings.csv'
       });

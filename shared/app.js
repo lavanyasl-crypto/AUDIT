@@ -35,7 +35,8 @@
     cadenceGranularity: 'month', // 'day' | 'week' | 'month' — which trend the top-of-page toggle shows
     skuGroupBy: 'city',          // 'city' | 'store' | 'sku' — Expiry & SKU findings grouping
     latestOnly: true,            // true = collapse to the single latest audit per store (Pod Audits sheet toggle)
-    categoryTab: 'exec'          // 'exec' | 'FNV' | 'Noice' | 'DBEM' — the business-category sub-tab
+    categoryTab: 'exec',         // 'exec' | 'FNV' | 'Noice' | 'DBEM' — the business-category sub-tab
+    capaKpiUnit: 'stores'        // 'stores' | 'audits' — which unit the CAPA KPI cards count
   };
   var ALL_CITIES = D.cityRollup.map(function(c){ return c.city; }).sort();
   var ALL_PODS = D.podRollup.map(function(p){ return { id:p.storeId, label:p.storeName+' — '+p.city, city:p.city }; }).sort(function(a,b){ return a.label.localeCompare(b.label); });

@@ -175,7 +175,12 @@
         </div>
       </div>
 
-      <div class="grid kpi-grid" id="capaKpiGrid" style="margin-top:18px"></div>
+      <div class="seg" id="capaKpiUnitSeg" style="margin-top:18px;margin-bottom:12px">
+        <button type="button" class="seg-btn active" data-unit="stores">Stores</button>
+        <button type="button" class="seg-btn" data-unit="audits">Audits</button>
+      </div>
+
+      <div class="grid kpi-grid" id="capaKpiGrid"></div>
 
       <div class="card" style="margin-top:16px">
         <div class="card-title">CAPA by city and store — click a row for the checkpoint list, or "View report" for a summary</div>
@@ -314,6 +319,15 @@
     Dashboard.refreshAll();
   });
 
+  // ---------------- CAPA KPI unit toggle: Stores vs Audits ----------------
+  document.getElementById('capaKpiUnitSeg').addEventListener('click', function(e){
+    var btn = e.target.closest('.seg-btn'); if (!btn) return;
+    this.querySelectorAll('.seg-btn').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    Dashboard.state.capaKpiUnit = btn.getAttribute('data-unit');
+    Dashboard.refreshAll();
+  });
+
   // ---------------- Executive Summary / FNV / NOICE / DBEM / CAPA sub-tabs (CAPA shows the CAPA panel) ----------------
   [categoryTabSeg, categoryTabSegCapa].forEach(function(seg){
     if (!seg) return;
@@ -423,6 +437,9 @@
     Dashboard.state.latestOnly = false;
     Dashboard.state.categoryTab = 'exec';
     Dashboard.state.view = 'overview';
+    Dashboard.state.capaKpiUnit = 'stores';
+    var unitSeg = document.getElementById('capaKpiUnitSeg');
+    if (unitSeg) unitSeg.querySelectorAll('.seg-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-unit')==='stores'); });
     document.querySelectorAll('#auditRecencySeg .seg-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-recency')==='latest'); });
     Dashboard.refreshAll();
   }
@@ -499,11 +516,23 @@
     });
     var capaSharePct = auditsWithFindings ? Math.round(1000*auditsWithCapa/auditsWithFindings)/10 : 0;
     var auditClosedPct = (auditsOpen+auditsClosed) ? Math.round(100*auditsClosed/(auditsOpen+auditsClosed)) : 0;
-    var cards = [
+    // store-level status: a store is Closed only when ALL its tasks are Closed, so open + closed = stores with CAPA (no overlap)
+    var storesOpen=0, storesClosed=0;
+    storeIds.forEach(function(id){
+      if (byStore[id].every(function(c){ return c.status === 'Closed'; })) storesClosed++;
+      else storesOpen++;
+    });
+    var storeClosedPct = storeIds.length ? Math.round(100*storesClosed/storeIds.length) : 0;
+    var unit = Dashboard.state.capaKpiUnit || 'stores';
+    var cards = unit === 'audits' ? [
+      { key:'cs-audits-open', value:auditsOpen.toLocaleString(), label:'Audits — CAPA open' },
+      { key:'cs-audits-closed', value:auditsClosed.toLocaleString(), label:'Audits — CAPA closed (≥1 task)' },
+      { key:'cs-audits-closed-pct', value:auditClosedPct+'%', label:'Audits CAPA closed (%)' },
+    ] : [
       { key:'cs-total', value:storeIds.length.toLocaleString(), label:'Stores with CAPA tasks' },
-      { key:'cs-open', value:auditsOpen.toLocaleString(), label:'Audits — CAPA open' },
-      { key:'cs-closed', value:auditsClosed.toLocaleString(), label:'Audits — CAPA closed (≥1 task)' },
-      { key:'cs-closed-pct', value:auditClosedPct+'%', label:'Audits CAPA closed (%)' },
+      { key:'cs-stores-open', value:storesOpen.toLocaleString(), label:'Stores — CAPA open' },
+      { key:'cs-stores-closed', value:storesClosed.toLocaleString(), label:'Stores — CAPA closed (all tasks)' },
+      { key:'cs-stores-closed-pct', value:storeClosedPct+'%', label:'Stores CAPA closed (%)' },
     ];
     el.innerHTML = cards.map(function(c){ return Charts.kpiCard({ key:c.key, value:c.value, label:c.label }); }).join('');
     var cat = Dashboard.state.categoryTab || 'exec';

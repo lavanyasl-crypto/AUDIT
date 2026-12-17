@@ -516,10 +516,10 @@
     });
     var capaSharePct = auditsWithFindings ? Math.round(1000*auditsWithCapa/auditsWithFindings)/10 : 0;
     var auditClosedPct = (auditsOpen+auditsClosed) ? Math.round(100*auditsClosed/(auditsOpen+auditsClosed)) : 0;
-    // store-level status: a store is Closed only when ALL its tasks are Closed, so open + closed = stores with CAPA (no overlap)
+    // store-level status: a store is Closed when ANY of its tasks is Closed, so open + closed = stores with CAPA (no overlap)
     var storesOpen=0, storesClosed=0;
     storeIds.forEach(function(id){
-      if (byStore[id].every(function(c){ return c.status === 'Closed'; })) storesClosed++;
+      if (byStore[id].some(function(c){ return c.status === 'Closed'; })) storesClosed++;
       else storesOpen++;
     });
     var storeClosedPct = storeIds.length ? Math.round(100*storesClosed/storeIds.length) : 0;
@@ -531,7 +531,7 @@
     ] : [
       { key:'cs-total', value:storeIds.length.toLocaleString(), label:'Stores with CAPA tasks' },
       { key:'cs-stores-open', value:storesOpen.toLocaleString(), label:'Stores — CAPA open' },
-      { key:'cs-stores-closed', value:storesClosed.toLocaleString(), label:'Stores — CAPA closed (all tasks)' },
+      { key:'cs-stores-closed', value:storesClosed.toLocaleString(), label:'Stores — CAPA closed (≥1 task)' },
       { key:'cs-stores-closed-pct', value:storeClosedPct+'%', label:'Stores CAPA closed (%)' },
     ];
     el.innerHTML = cards.map(function(c){ return Charts.kpiCard({ key:c.key, value:c.value, label:c.label }); }).join('');

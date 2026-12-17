@@ -613,7 +613,7 @@
       var open = 0, closed = 0;
       Object.keys(byStore).forEach(function(k){
         var tasks = byStore[k];
-        if (tasks.every(function(t){ return t.status === 'Closed'; })) closed++;
+        if (tasks.some(function(t){ return t.status === 'Closed'; })) closed++;
         else open++;
       });
       Charts.donut(capaEl, {

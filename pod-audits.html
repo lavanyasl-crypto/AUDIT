@@ -488,6 +488,7 @@
   function renderCapaKpis(f){
     var el = document.getElementById('capaKpiGrid'); if (!el) return;
     var rows = capaCategoryFilter(f.capa);
+    var wholePeriodCapa = capaCategoryFilter(Dashboard.computeCapaWholePeriod());
     var byStore = {};
     rows.forEach(function(c){ (byStore[c.storeId] = byStore[c.storeId] || []).push(c); });
     var storeIds = Object.keys(byStore);
@@ -515,12 +516,15 @@
     });
     var capaSharePct = auditsWithFindings ? Math.round(1000*auditsWithCapa/auditsWithFindings)/10 : 0;
     var auditClosedPct = (auditsOpen+auditsClosed) ? Math.round(100*auditsClosed/(auditsOpen+auditsClosed)) : 0;
-    // store-level status: a store is Closed when at least ONE of its audits has ALL of that audit's tasks Closed,
+    // store-level status over the WHOLE period (not the selected date window):
+    // a store is Closed when at least ONE of its audits has ALL of that audit's tasks Closed,
     // so open + closed = stores with CAPA (no overlap)
     var storesOpen=0, storesClosed=0;
-    storeIds.forEach(function(id){
+    var byStoreWhole = {};
+    wholePeriodCapa.forEach(function(c){ (byStoreWhole[c.storeId] = byStoreWhole[c.storeId] || []).push(c); });
+    Object.keys(byStoreWhole).forEach(function(id){
       var byAudit = {};
-      byStore[id].forEach(function(c){ (byAudit[c.auditId] = byAudit[c.auditId] || []).push(c); });
+      byStoreWhole[id].forEach(function(c){ (byAudit[c.auditId] = byAudit[c.auditId] || []).push(c); });
       var hasFullyClosedAudit = Object.keys(byAudit).some(function(aid){
         var tasks = byAudit[aid];
         return tasks.length > 0 && tasks.every(function(c){ return c.status === 'Closed'; });
@@ -610,9 +614,9 @@
       });
     }
     if (capaEl){
-      // whole dashboard: store-level CAPA status
+      // whole dashboard, whole period (not the selected date window): store-level CAPA status
       var byStore = {};
-      D.capa.forEach(function(c){ (byStore[c.storeId] = byStore[c.storeId] || []).push(c); });
+      Dashboard.computeCapaWholePeriod().forEach(function(c){ (byStore[c.storeId] = byStore[c.storeId] || []).push(c); });
       var open = 0, closed = 0;
       Object.keys(byStore).forEach(function(k){
         var byAudit = {};

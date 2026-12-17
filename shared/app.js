@@ -117,6 +117,12 @@
     var cities = new Set(audits.map(function(a){ return a.city; }));
     return { audits:audits, capa:capa, drilldown:drilldown, skuExpired:skuExpired, citiesAudited:cities };
   }
+  // CAPA rows across the WHOLE data period (no date filter) but with the same
+  // geo filters — used for store-level closure classification so a store whose
+  // fully-closed audit falls outside the selected window still counts Closed.
+  function computeCapaWholePeriod(){
+    return D.capa.filter(function(c){ return cityOk(c.city) && podOk(c.storeId) && clusterOk(c.cluster); });
+  }
 
   // ---------------- date helpers ----------------
   function dow(dstr){ return new Date(dstr+'T00:00:00Z'); }
@@ -1233,5 +1239,5 @@
     refreshAll();
   }
 
-  global.Dashboard = { init:init, refreshAll:refreshAll, state:state, openModal:openModal, closeModal:closeModal, esc:esc, computeFiltered:computeFiltered, zoneCards:zoneNonCompliantCards, categoryCards:categoryNonCompliantCards, categoryTabs:CATEGORY_TABS, openStoreReport:openStoreReportModal, openCapaList:openCapaListModal, avgCategoryScore:avgCategoryScore, zonePodScoresForPies:function(){ return zonePodScores(state.categoryTab || 'exec'); }, filterWeeks:filterWeeks, filterMonths:filterMonths, isoWeekRange:isoWeekRange, isoWeekKeyOf:isoWeekKeyOf, lastDayOfMonth:lastDayOfMonth };
+  global.Dashboard = { init:init, refreshAll:refreshAll, state:state, openModal:openModal, closeModal:closeModal, esc:esc, computeFiltered:computeFiltered, computeCapaWholePeriod:computeCapaWholePeriod, zoneCards:zoneNonCompliantCards, categoryCards:categoryNonCompliantCards, categoryTabs:CATEGORY_TABS, openStoreReport:openStoreReportModal, openCapaList:openCapaListModal, avgCategoryScore:avgCategoryScore, zonePodScoresForPies:function(){ return zonePodScores(state.categoryTab || 'exec'); }, filterWeeks:filterWeeks, filterMonths:filterMonths, isoWeekRange:isoWeekRange, isoWeekKeyOf:isoWeekKeyOf, lastDayOfMonth:lastDayOfMonth };
 })(window);

@@ -516,10 +516,17 @@
     });
     var capaSharePct = auditsWithFindings ? Math.round(1000*auditsWithCapa/auditsWithFindings)/10 : 0;
     var auditClosedPct = (auditsOpen+auditsClosed) ? Math.round(100*auditsClosed/(auditsOpen+auditsClosed)) : 0;
-    // store-level status: a store is Closed when ANY of its tasks is Closed, so open + closed = stores with CAPA (no overlap)
+    // store-level status: a store is Closed when at least ONE of its audits has ALL of that audit's tasks Closed,
+    // so open + closed = stores with CAPA (no overlap)
     var storesOpen=0, storesClosed=0;
     storeIds.forEach(function(id){
-      if (byStore[id].some(function(c){ return c.status === 'Closed'; })) storesClosed++;
+      var byAudit = {};
+      byStore[id].forEach(function(c){ (byAudit[c.auditId] = byAudit[c.auditId] || []).push(c); });
+      var hasFullyClosedAudit = Object.keys(byAudit).some(function(aid){
+        var tasks = byAudit[aid];
+        return tasks.length > 0 && tasks.every(function(c){ return c.status === 'Closed'; });
+      });
+      if (hasFullyClosedAudit) storesClosed++;
       else storesOpen++;
     });
     var storeClosedPct = storeIds.length ? Math.round(100*storesClosed/storeIds.length) : 0;
@@ -531,7 +538,7 @@
     ] : [
       { key:'cs-total', value:storeIds.length.toLocaleString(), label:'Stores with CAPA tasks' },
       { key:'cs-stores-open', value:storesOpen.toLocaleString(), label:'Stores — CAPA open' },
-      { key:'cs-stores-closed', value:storesClosed.toLocaleString(), label:'Stores — CAPA closed (≥1 task)' },
+      { key:'cs-stores-closed', value:storesClosed.toLocaleString(), label:'Stores — CAPA closed (≥1 audit fully closed)' },
       { key:'cs-stores-closed-pct', value:storeClosedPct+'%', label:'Stores CAPA closed (%)' },
     ];
     el.innerHTML = cards.map(function(c){ return Charts.kpiCard({ key:c.key, value:c.value, label:c.label }); }).join('');
@@ -612,8 +619,13 @@
       D.capa.forEach(function(c){ (byStore[c.storeId] = byStore[c.storeId] || []).push(c); });
       var open = 0, closed = 0;
       Object.keys(byStore).forEach(function(k){
-        var tasks = byStore[k];
-        if (tasks.some(function(t){ return t.status === 'Closed'; })) closed++;
+        var byAudit = {};
+        byStore[k].forEach(function(c){ (byAudit[c.auditId] = byAudit[c.auditId] || []).push(c); });
+        var hasFullyClosedAudit = Object.keys(byAudit).some(function(aid){
+          var tasks = byAudit[aid];
+          return tasks.length > 0 && tasks.every(function(t){ return t.status === 'Closed'; });
+        });
+        if (hasFullyClosedAudit) closed++;
         else open++;
       });
       Charts.donut(capaEl, {

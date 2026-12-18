@@ -985,26 +985,38 @@
     if (!rows.length) return null;
     return rows.slice().sort(function(a,b){ return b.date.localeCompare(a.date); })[0];
   }
-  function reportListHtml(capaRows){
-    if (!capaRows.length) return '<div class="empty-state">No CAPA tasks recorded for this store.</div>';
-    return capaRows.slice(0, 60).map(function(c){
-      var meta = STATE_META[c.slaState] || {};
-      return '<div class="finding-card">'+
-        '<div class="fc-top"><span class="fc-title">'+esc(c.checkpoint)+'</span><span class="badge '+(meta.tone||'neutral')+'">'+esc(meta.label||c.status)+'</span></div>'+
-        '<div class="fc-meta">Audited '+esc(c.auditDate||'')+' · Assigned to '+esc(c.assignedPodEmail||'—')+' · CAPA due '+esc((c.dueAt||'').slice(0,10))+'</div>'+
-        (c.remark ? '<div class="fc-remark"><b>Auditor remark:</b> '+esc(c.remark)+'</div>' : '')+
-        (c.status==='Closed' ? '<div class="fc-remark"><b>Closure remark:</b> '+esc(c.closureRemark||'—')+' &nbsp; <b>Closed by:</b> '+esc(c.closedBy||'—')+' on '+esc((c.closedAt||'').slice(0,10))+'</div>' : '')+
-      '</div>';
-    }).join('') + (capaRows.length>60 ? '<div class="section-sub">Showing 60 of '+capaRows.length+' CAPA tasks.</div>' : '');
+  function capaTaskCard(c){
+    var meta = STATE_META[c.slaState] || {};
+    return '<div class="finding-card">'+
+      '<div class="fc-top"><span class="fc-title">'+esc(c.checkpoint)+'</span><span class="badge '+(meta.tone||'neutral')+'">'+esc(meta.label||c.status)+'</span></div>'+
+      '<div class="fc-meta">Assigned to '+esc(c.assignedPodEmail||'—')+' · CAPA due '+esc((c.dueAt||'').slice(0,10))+'</div>'+
+      (c.remark ? '<div class="fc-remark"><b>Auditor remark:</b> '+esc(c.remark)+'</div>' : '')+
+      (c.status==='Closed' ? '<div class="fc-remark"><b>Closure remark:</b> '+esc(c.closureRemark||'—')+' &nbsp; <b>Closed by:</b> '+esc(c.closedBy||'—')+' on '+esc((c.closedAt||'').slice(0,10))+'</div>' : '')+
+    '</div>';
   }
   function openStoreReportModal(storeId){
-    var audit = latestAuditForStore(storeId);
-    if (!audit){ openModal('note', 'Report', '<div class="empty-state">No audit found for this store.</div>'); return; }
-    var capaRows = D.capa.filter(function(c){ return c.storeId===storeId; }).sort(function(a,b){ return b.auditDate.localeCompare(a.auditDate); });
-    var body = '<div class="section-sub" style="margin-bottom:10px">'+esc(audit.city)+' · '+esc(audit.storeName)+' (ID '+esc(audit.storeId)+') · Latest audit '+esc(audit.date)+' · Score '+audit.scorePercent+'% · NC '+audit.nc+' · Partial '+audit.pc+'</div>'+
-      '<div class="card-title">'+icon('clipboard-list',{size:15})+'CAPA tasks for this store ('+capaRows.length+')</div>'+
-      reportListHtml(capaRows);
-    openModal('note', esc(audit.storeName)+' — report', body);
+    var audits = D.audits.filter(function(a){ return a.storeId===storeId; })
+      .slice().sort(function(a,b){ return b.date.localeCompare(a.date); });
+    if (!audits.length){ openModal('note', 'Report', '<div class="empty-state">No audit found for this store.</div>'); return; }
+    var latest = audits[0];
+    var capaRows = D.capa.filter(function(c){ return c.storeId===storeId; });
+    var byAudit = {};
+    capaRows.forEach(function(c){ (byAudit[c.auditId] = byAudit[c.auditId] || []).push(c); });
+    var body = '<div class="section-sub" style="margin-bottom:12px">'+esc(latest.city)+' · '+esc(latest.storeName)+' (ID '+esc(latest.storeId)+') · '+audits.length+' audits · '+capaRows.length+' CAPA tasks</div>'+
+      audits.slice(0, 30).map(function(a, i){
+        var tasks = byAudit[a.id] || [];
+        var openN = tasks.filter(function(t){ return t.status!=='Closed'; }).length;
+        var label = (i===0 ? 'Latest audit' : 'Audit')+' — '+esc(a.date);
+        var head = '<div style="margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--border)">'+
+          '<span style="font-weight:700">'+label+'</span>'+
+          '<span style="margin-left:10px;font-size:12.5px;color:var(--text-soft)">Score '+a.scorePercent+'% · NC '+a.nc+' · Partial '+a.pc+
+          (tasks.length ? ' · '+tasks.length+' CAPA tasks'+(openN?' ('+openN+' not closed)':' — all closed') : ' · no CAPA tasks in export')+'</span></div>';
+        var list = tasks.length
+          ? tasks.slice(0, 40).map(capaTaskCard).join('') + (tasks.length>40 ? '<div class="section-sub">Showing 40 of '+tasks.length+' CAPA tasks for this audit.</div>' : '')
+          : '<div class="empty-state" style="padding:14px">No CAPA tasks recorded for this audit'+((a.nc+a.pc)>0?' (tasks may not be in the export yet)':' — clean audit, none needed')+'.</div>';
+        return head + list;
+      }).join('') + (audits.length>30 ? '<div class="section-sub" style="margin-top:10px">Showing the 30 most recent of '+audits.length+' audits.</div>' : '');
+    openModal('note', esc(latest.storeName)+' — all audit reports', body);
   }
 
   // ================================================================

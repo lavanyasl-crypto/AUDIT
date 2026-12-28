@@ -397,7 +397,7 @@ function main() {
   audits.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Align the dashboard with the daily report window: 31 Aug - 6 Nov 2026.
   const REPORT_FROM = '2026-08-31';
-  const REPORT_TO = '2026-12-20';
+  const REPORT_TO = '2026-12-27';
   const beforeWindow = audits.length;
   const windowFiltered = audits.filter((a) => a.date >= REPORT_FROM && a.date <= REPORT_TO);
   audits.length = 0;
@@ -860,9 +860,15 @@ function main() {
   for (const [param, list] of drilldown) for (const r of list) r.photoUrls = shrinkUrls(r.photoUrls);
   for (const f of skuExpiredList) if (f.photoUrl) f.photoUrl = shrinkUrls(f.photoUrl);
 
-  fs.writeFileSync(OUT_JS, 'window.DASHBOARD_DATA = ' + JSON.stringify(output) + ';\n');
+  const OUT_CAPA_JS = path.join(__dirname, '..', 'data', 'dashboard-capa-data.js');
+  // Split CAPA tasks into a second script so each file stays under GitHub's
+  // 100 MiB push block; capa is the largest key and grows fastest.
+  const { capa: capaOut, ...outputRest } = output;
+  fs.writeFileSync(OUT_CAPA_JS, 'window.DASHBOARD_DATA.capa = ' + JSON.stringify(capaOut) + ';\n');
+  fs.writeFileSync(OUT_JS, 'window.DASHBOARD_DATA = ' + JSON.stringify(outputRest) + ';\n');
   const sizeMB = (fs.statSync(OUT_JS).size / 1024 / 1024).toFixed(2);
-  console.log(`\nWrote ${OUT_JS} (${sizeMB} MB)`);
+  const capaMB = (fs.statSync(OUT_CAPA_JS).size / 1024 / 1024).toFixed(2);
+  console.log(`\nWrote ${OUT_JS} (${sizeMB} MB) + ${OUT_CAPA_JS} (${capaMB} MB)`);
 }
 
 main();
